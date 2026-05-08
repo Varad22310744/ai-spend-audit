@@ -1,42 +1,57 @@
-import { describe, it, expect } from 'vitest'
-import { runAudit } from '../lib/audit-engine'
+import { describe, it, expect } from "vitest";
+import { runAudit } from "../lib/audit-engine";
+import { ToolInput } from "../lib/types";
 
-describe('audit engine', () => {
-  it('returns zero when no input', async () => {
-    const res = await runAudit({})
-    expect(res.totalMonthlyCost).toBe(0)
-    expect(Array.isArray(res.recommendations)).toBe(true)
-  })
+describe("Audit Engine", () => {
+  it("flags Cursor Business as overspending for 1 user", () => {
+    const tools: ToolInput[] = [
+      { tool: "cursor", plan: "business", monthlySpend: 40, seats: 1 },
+    ];
+    const result = runAudit(tools, 1, "coding");
+    expect(result.recommendations[0].status).toBe("overspending");
+    expect(result.recommendations[0].monthlySavings).toBeGreaterThan(0);
+  });
 
-  it('uses monthlySpend when provided', async () => {
-    const res = await runAudit({ monthlySpend: 250 })
-    expect(res.totalMonthlyCost).toBe(250)
-    expect(res.breakdown['declared_monthly_spend']).toBe(250)
-  })
+  it("marks Cursor Pro for 1 user as optimal", () => {
+    const tools: ToolInput[] = [
+      { tool: "cursor", plan: "pro", monthlySpend: 20, seats: 1 },
+    ];
+    const result = runAudit(tools, 1, "coding");
+    expect(result.recommendations[0].status).toBe("optimal");
+    expect(result.recommendations[0].monthlySavings).toBe(0);
+  });
 
-  it('calculates costs from details with pricing', async () => {
-    const res = await runAudit({ details: { slack: 5, aws: 200 } })
-    // slack: 5 seats * $8 = 40 ; aws: price is treated as monthly amount 200
-    expect(res.breakdown['slack']).toBe(40)
-    expect(res.breakdown['aws']).toBe(200)
-    expect(res.totalMonthlyCost).toBe(240)
-  })
+  it("flags Claude Team for 2 users as overspending", () => {
+    const tools: ToolInput[] = [
+      { tool: "claude", plan: "team", monthlySpend: 60, seats: 2 },
+    ];
+    const result = runAudit(tools, 2, "writing");
+    expect(result.recommendations[0].status).toBe("overspending");
+  });
 
-  it('adds recommendation for high openai spend', async () => {
-    const res = await runAudit({ details: { openai: 30000 } })
-    // openai price small, but heuristic uses raw breakdown > 500
-    expect(res.recommendations.length).toBeGreaterThanOrEqual(0)
-    expect(typeof res.createdAt).toBe('string')
-  })
+  it("calculates total monthly and annual savings correctly", () => {
+    const tools: ToolInput[] = [
+      { tool: "cursor", plan: "business", monthlySpend: 80, seats: 2 },
+      { tool: "claude", plan: "team", monthlySpend: 60, seats: 2 },
+    ];
+    const result = runAudit(tools, 2, "coding");
+    expect(result.totalAnnualSavings).toBe(result.totalMonthlySavings * 12);
+  });
 
-  it('handles unknown tools by treating value as amount', async () => {
-    const res = await runAudit({ details: { 'custom-tool': 123.45 } })
-    expect(res.breakdown['custom-tool']).toBe(123.45)
-    expect(res.totalMonthlyCost).toBe(123.45)
-  })
+  it("flags high API spend as overspending", () => {
+    const tools: ToolInput[] = [
+      { tool: "openai-api", plan: "api-direct", monthlySpend: 300, seats: 1 },
+    ];
+    const result = runAudit(tools, 3, "coding");
+    expect(result.recommendations[0].status).toBe("overspending");
+  });
 
-  it('rounds totals to two decimals', async () => {
-    const res = await runAudit({ details: { openai: 1.2345 } })
-    expect(Number(res.totalMonthlyCost.toFixed(2))).toBeCloseTo(res.totalMonthlyCost, 2)
-  })
-})
+  it("returns an id and createdAt for every audit", () => {
+    const tools: ToolInput[] = [
+      { tool: "gemini", plan: "pro", monthlySpend: 20, seats: 1 },
+    ];
+    const result = runAudit(tools, 1, "research");
+    expect(result.id).toBeTruthy();
+    expect(result.createdAt).toBeTruthy();
+  });
+});
