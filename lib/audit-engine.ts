@@ -2,7 +2,15 @@ import { ToolInput, AuditRecommendation, AuditResult, UseCase } from "./types";
 import * as pricingData from "./pricing-data";
 import { nanoid } from "nanoid";
 
-const PRICING = (pricingData as { PRICING?: typeof pricingData.TOOL_PRICING; TOOL_PRICING?: typeof pricingData.TOOL_PRICING }).PRICING ?? pricingData.TOOL_PRICING;
+type PlanInfo = { price: number; name: string };
+type PricingMap = Record<string, Record<string, PlanInfo>>;
+
+const pricingModule = pricingData as unknown as {
+  PRICING?: PricingMap;
+  TOOL_PRICING?: unknown;
+};
+
+const PRICING = pricingModule.PRICING ?? (pricingModule.TOOL_PRICING as PricingMap);
 
 function auditCursor(tool: ToolInput): AuditRecommendation {
   const plans = PRICING.cursor;
